@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:name=".CliffboundApp"
@@ -37,13 +38,32 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
-        <!-- Google Play Games Services v2 (project id in res/values/games-ids.xml) -->
+        <!-- Google Play Games Services v2 (project id in res/values/games-ids.xml). CliffboundApp starts
+             the SDK when the first screen opens, so its own start-up provider is removed: a process woken
+             for a reminder or a reboot stays light (Play vitals: slow-start ANRs in that provider). -->
         <meta-data
             android:name="com.google.android.gms.games.APP_ID"
             android:value="@string/game_services_project_id" />
-        <!-- evening reminders (RemindersPlugin): alarm → picture notification; re-armed after reboot -->
+        <provider
+            android:name="com.google.android.gms.games.provider.PlayGamesInitProvider"
+            android:authorities="${applicationId}.playgamesinitprovider"
+            tools:node="remove" />
+        <!-- No emoji2 start-up: the game draws its text in the WebView, and emoji2 loading the system emoji
+             font at launch crashed on one tablet (stack overflow in MetadataRepo). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
+        <!-- evening reminders (RemindersPlugin): alarm → picture notification; re-armed after reboot.
+             The boot receiver is off until a reminder is armed (ReminderScheduler turns it on and off), so
+             a reboot does not start the app for nothing. -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
-        <receiver android:name=".ReminderBootReceiver" android:exported="false">
+        <receiver android:name=".ReminderBootReceiver" android:enabled="false" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

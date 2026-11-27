@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
@@ -20,39 +22,68 @@ import org.json.JSONObject;
  */
 public class ReminderReceiver extends BroadcastReceiver {
 
+    /** The day's numbers must arrive within this; a slow network (or DNS) gets the plain text. */
+    private static final long LIVE_MS = 6000;
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ReminderScheduler.ACTION_FIRE.equals(intent.getAction())) return;
         final Context ctx = context.getApplicationContext();
-        final JSONObject it = ReminderStore.take(ctx, intent.getIntExtra("id", -1));
-        if (it == null) return;
-        long late = System.currentTimeMillis() - ReminderScheduler.triggerAt(it);
-        // delivered hours late (phone off, deep sleep) or in the middle of the night: drop it
-        if (late > it.optInt("window", 120) * 60_000L || late < -ReminderScheduler.EARLY_MS - 60_000L) return;
-        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        if (!it.optBoolean("test") && (hour >= 23 || hour < 8)) return;
+        final int id = intent.getIntExtra("id", -1);
+        // everything (saved reminders, network, picture) off the main thread, so a process woken
+        // just for this alarm answers the system at once
         final PendingResult pending = goAsync();
-        deliver(ctx, it, pending::finish);
-    }
-
-    /** Shows a reminder now, filling in the day's numbers first if it has a live template. */
-    static void deliver(Context ctx, JSONObject it, Runnable done) {
-        final JSONObject live = it.optJSONObject("live");
-        if (live == null) {
-            try {
-                ReminderNotifier.show(ctx, it, null);
-            } finally {
-                done.run();
-            }
-            return;
-        }
         new Thread(() -> {
             try {
-                ReminderNotifier.show(ctx, it, fill(live));
+                JSONObject it = due(ctx, id);
+                if (it != null) show(ctx, it);
+            } finally {
+                pending.finish();
+            }
+        }, "cliffbound-reminder").start();
+    }
+
+    /** Takes the reminder; null if it was replaced, comes hours late or in the middle of the night. */
+    private static JSONObject due(Context ctx, int id) {
+        JSONObject it = ReminderStore.take(ctx, id);
+        if (it == null) return null;
+        long late = System.currentTimeMillis() - ReminderScheduler.triggerAt(it);
+        // delivered hours late (phone off, deep sleep) or in the middle of the night: drop it
+        if (late > it.optInt("window", 120) * 60_000L || late < -ReminderScheduler.EARLY_MS - 60_000L) return null;
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (!it.optBoolean("test") && (hour >= 23 || hour < 8)) return null;
+        return it;
+    }
+
+    /** Shows a reminder now (call off the main thread), with the day's numbers if it has a live template. */
+    private static void show(Context ctx, JSONObject it) {
+        JSONObject live = it.optJSONObject("live");
+        ReminderNotifier.show(ctx, it, live == null ? null : fillWithin(live, LIVE_MS));
+    }
+
+    /** Shows a reminder now from any thread, filling in the day's numbers first if it has a live template. */
+    static void deliver(Context ctx, JSONObject it, Runnable done) {
+        new Thread(() -> {
+            try {
+                show(ctx, it);
             } finally {
                 done.run();
             }
         }, "cliffbound-reminder").start();
+    }
+
+    /** fill() with a hard deadline: connect/read timeouts do not cover a slow DNS lookup. */
+    private static String[] fillWithin(JSONObject live, long ms) {
+        FutureTask<String[]> task = new FutureTask<>(() -> fill(live));
+        Thread t = new Thread(task, "cliffbound-live");
+        t.setDaemon(true);
+        t.start();
+        try {
+            return task.get(ms, TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            task.cancel(true);
+            return null;
+        }
     }
 
     /** {title, body} with the day's numbers, or null to keep the plain text. Never throws. */

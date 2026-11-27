@@ -3,12 +3,28 @@
 set -u
 mkdir -p smoke-out
 PKG=com.mulhimfy.cliffbound
+# root shell: the release build is not debuggable (no run-as), and the test reads its saved reminders
+adb root > /dev/null 2>&1 || true
+adb wait-for-device
 adb install -r smoke.apk
 # reminders: allow notifications up front (Android 13+ asks at runtime), as a player who said yes
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 adb shell am start -n "$PKG/.MainActivity"
-sleep 35
+# the window must take focus soon (the splash no longer waits for the 3D world): a Back press during
+# a long splash was an "Input dispatching timed out (No focused window)" ANR on Play
+FOCUS=""
+for i in $(seq 1 30); do
+  sleep 0.5
+  if adb shell dumpsys window | grep -E "mCurrentFocus=.*$PKG/" > /dev/null; then FOCUS=$i; break; fi
+done
+if [ -n "$FOCUS" ]; then
+  echo "window focused after ~$((FOCUS * 5 / 10)) s (plus dumpsys time)"
+else
+  echo "::warning::The game window had no focus 15 s after launch"
+  adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+fi
+sleep 30
 adb exec-out screencap -p > smoke-out/01-home.png
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${SIZE%x*}
@@ -32,7 +48,7 @@ adb exec-out screencap -p > smoke-out/04-later.png
 # ── evening reminders: planned on launch, armed as alarms, shown with a picture when one comes due
 adb shell input keyevent KEYCODE_HOME
 sleep 4
-adb shell run-as "$PKG" cat shared_prefs/cliffbound.reminders.xml > smoke-out/reminders.xml 2>/dev/null || true
+adb shell cat "/data/data/$PKG/shared_prefs/cliffbound.reminders.xml" > smoke-out/reminders.xml 2>/dev/null || true
 echo "---- planned reminders ----"
 python3 - <<'PY2'
 import html, json, re
@@ -52,6 +68,15 @@ if [ "$(wc -l < smoke-out/items.tsv)" -lt 2 ] || [ "${ALARMS:-0}" -lt 2 ]; then
   adb logcat -d > smoke-out/logcat.txt
   exit 1
 fi
+# the boot receiver (off in the manifest) is switched on while reminders are armed
+adb shell dumpsys package "$PKG" > smoke-out/package.txt
+if ! grep -A6 "enabledComponents:" smoke-out/package.txt | grep -q "ReminderBootReceiver"; then
+  echo "::error::Reminders are armed but the boot receiver is still off"
+  grep -n -A4 -E "enabledComponents|disabledComponents" smoke-out/package.txt || true
+  adb logcat -d > smoke-out/logcat.txt
+  exit 1
+fi
+echo "boot receiver on (reminders armed)"
 stamp() { python3 -c "import sys; d,s=sys.argv[1],int(sys.argv[2]); y,mo,da=d.split('-'); print(f'{mo}{da}{s//3600:02d}{s//60%60:02d}{y}.{s%60:02d}')" "$1" "$2"; }
 shown() { adb shell dumpsys notification --noredact > smoke-out/notifications.txt; grep -F "android.title=String ($1)" smoke-out/notifications.txt > /dev/null; }
 adb root > /dev/null 2>&1 || true

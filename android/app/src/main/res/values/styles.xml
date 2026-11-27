@@ -14,13 +14,11 @@
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
         <item name="android:windowBackground">@color/cb_night</item>
-        <item name="android:navigationBarColor">@color/cb_night</item>
-        <item name="android:statusBarColor">@color/cb_night</item>
     </style>
 
 
+    <!-- launch: the splash screen API (background colour + icon), no full-screen bitmap -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/cb_night</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>

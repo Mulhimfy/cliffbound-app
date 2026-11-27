@@ -15,21 +15,17 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1200,
-      "launchAutoHide": false,
+      "launchShowDuration": 1500,
+      "launchAutoHide": true,
       "backgroundColor": "#04060f",
       "showSpinner": false,
-      "androidScaleType": "CENTER_CROP"
+      "androidScaleType": "CENTER_CROP",
+      "launchFadeOutDuration": 0
     },
     "SystemBars": {
       "insetsHandling": "css",
       "style": "DARK",
       "hidden": true
-    },
-    "StatusBar": {
-      "overlaysWebView": true,
-      "style": "DARK",
-      "backgroundColor": "#00000000"
     }
   }
 }

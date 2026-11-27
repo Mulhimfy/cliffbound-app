@@ -79,12 +79,31 @@ final class ReminderNotifier {
         }
     }
 
-    /** Art shipped with the web bundle (dist/notify/…, packaged under assets/public/). */
+    /**
+     * Art shipped with the web bundle (dist/notify/…, packaged under assets/public/), decoded no wider
+     * than the screen (the expanded notification is at most that wide) and without alpha (JPEG art):
+     * a quarter of the memory of a full-size ARGB decode on small phones, and a lighter parcel.
+     */
     private static Bitmap picture(Context ctx, String path) {
         if (path.isEmpty() || path.contains("..")) return null;
-        try (InputStream in = ctx.getAssets().open("public/" + path)) {
-            return BitmapFactory.decodeStream(in);
-        } catch (Exception e) {
+        String asset = "public/" + path;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = ctx.getAssets().open(asset)) {
+                BitmapFactory.decodeStream(in, null, o);
+            }
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            int maxW = Math.max(256, Math.min(ctx.getResources().getDisplayMetrics().widthPixels, ctx.getResources().getDisplayMetrics().heightPixels));
+            int sample = 1;
+            while (o.outWidth / (sample * 2) >= maxW) sample *= 2;
+            BitmapFactory.Options d = new BitmapFactory.Options();
+            d.inSampleSize = sample;
+            d.inPreferredConfig = Bitmap.Config.RGB_565;
+            try (InputStream in = ctx.getAssets().open(asset)) {
+                return BitmapFactory.decodeStream(in, null, d);
+            }
+        } catch (Exception | OutOfMemoryError e) {
             return null;
         }
     }

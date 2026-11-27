@@ -2,8 +2,10 @@ package com.mulhimfy.cliffbound;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import java.util.Calendar;
 import org.json.JSONArray;
@@ -73,7 +75,26 @@ final class ReminderScheduler {
             arm(ctx, it.optInt("id"), at);
         }
         ReminderStore.save(ctx, keep);
+        bootReceiver(ctx, keep.length() > 0);
         return keep.length();
+    }
+
+    /**
+     * The boot receiver is off in the manifest and on only while a reminder is armed: with nothing to
+     * re-arm, a reboot, an update or a new time zone does not start the app in the background.
+     */
+    private static void bootReceiver(Context ctx, boolean on) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            ComponentName boot = new ComponentName(ctx, ReminderBootReceiver.class);
+            int want = on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            int now = pm.getComponentEnabledSetting(boot);
+            // DEFAULT = the manifest's state, which is off
+            if (now == want || (!on && now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) return;
+            pm.setComponentEnabledSetting(boot, want, PackageManager.DONT_KILL_APP);
+        } catch (RuntimeException ignored) {
+            // the reminders still work until the next reboot
+        }
     }
 
     /** After a reboot, an app update or a time zone change: re-arm what is still ahead. */

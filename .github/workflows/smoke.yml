@@ -1,7 +1,9 @@
 name: Emulator smoke test
 
-# Installs a debug build on an Android emulator, starts a climb, swipes, takes screenshots
-# and fails on native crashes or uncaught JavaScript errors.
+# Installs the minified (R8) release build, debug-signed, on an Android emulator, starts a climb,
+# swipes, takes screenshots and fails on native crashes or uncaught JavaScript errors. Only the
+# console logging differs from the store build (loggingBehavior "production", so the WebView
+# console reaches logcat).
 on:
   workflow_dispatch:
   push:
@@ -18,18 +20,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci && npx cap sync android
+      - name: Capacitor plugins + web bundle (WebView console logged in the release build)
+        run: |
+          npm ci
+          node -e "const f='capacitor.config.json'; const c=JSON.parse(require('fs').readFileSync(f,'utf8')); c.loggingBehavior='production'; require('fs').writeFileSync(f, JSON.stringify(c, null, 2));"
+          npx cap sync android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Debug APK (logs the WebView console)
+      - name: Release APK (R8, debug-signed)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --console=plain -q
-          cp app/build/outputs/apk/debug/app-debug.apk ../smoke.apk
+          ./gradlew assembleRelease --no-daemon --console=plain -q
+          cp app/build/outputs/apk/release/app-release.apk ../smoke.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
