@@ -50,10 +50,11 @@ jobs:
             echo "::error::Typecheck failed"; grep -oE "^[^(]+\([0-9]+,[0-9]+\): error TS[0-9]+" "$RUNNER_TEMP/tsc.log" | head -20; exit 1
           fi
           echo "typecheck ok"
+          summary() { sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | grep -E "(Test Files|Tests) +[0-9]" || true; }
           if ! npx vitest run > "$RUNNER_TEMP/test.log" 2>&1; then
-            echo "::error::Tests failed"; grep -E "^ *(Test Files|Tests) " "$RUNNER_TEMP/test.log"; grep -oE "FAIL +tests/[a-z]+\.test\.ts" "$RUNNER_TEMP/test.log" | sort -u; exit 1
+            echo "::error::Tests failed"; summary; sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" | grep -oE "FAIL +tests/[a-z]+\.test\.ts" | sort -u; exit 1
           fi
-          grep -E "^ *(Test Files|Tests) " "$RUNNER_TEMP/test.log"
+          echo "tests ok"; summary
           if ! npx vite build --outDir "$GITHUB_WORKSPACE/.dist" --emptyOutDir > "$RUNNER_TEMP/vite.log" 2>&1; then
             echo "::error::vite build failed"; exit 1
           fi
