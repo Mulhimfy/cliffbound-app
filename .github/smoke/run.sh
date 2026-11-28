@@ -120,6 +120,8 @@ adb shell am start -n "$PKG/.MainActivity" -a com.mulhimfy.cliffbound.REMINDER_O
 sleep 8
 adb exec-out screencap -p > smoke-out/06-from-reminder.png
 adb logcat -d > smoke-out/logcat.txt
+# the GPU budget the game picked (src/view/gpu.ts): SwiftShader here, so the weak tier
+grep -m1 -o "\[gpu\].*" smoke-out/logcat.txt || echo "::warning::No [gpu] line in the log"
 grep -E "Capacitor|chromium|Console|AndroidRuntime|FATAL|WebGL|GL_" smoke-out/logcat.txt | grep -v -E "^$|primcount is 0" | tail -400 > smoke-out/app-log.txt || true
 echo "---- app log (tail) ----"
 tail -80 smoke-out/app-log.txt
