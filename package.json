@@ -1,7 +1,7 @@
 {
   "name": "cliffbound-app",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Native build shell for Cliffbound (compiled bundle in dist/).",
   "dependencies": {
     "@capacitor-community/in-app-review": "^8.0.0",
